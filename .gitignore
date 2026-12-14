@@ -1,0 +1,21 @@
+# Binaries
+*/bin/
+*.exe
+
+# Test artifacts
+coverage.out
+
+# Local environment
+.env
+
+# IDE
+.idea/
+.vscode/
+
+# OS
+Thumbs.db
+.DS_Store
+
+# Go caches (if created outside GOPATH)
+.gopath/
+.gocache/

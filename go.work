@@ -1,0 +1,12 @@
+go 1.22
+
+use (
+	./services/api-gateway
+	./services/auth-service
+	./services/comment-service
+	./services/media-service
+	./services/notification-service
+	./services/post-service
+	./services/subreddit-service
+	./services/vote-service
+)
