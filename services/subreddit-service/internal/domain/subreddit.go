@@ -36,6 +36,7 @@ type SubredditRepository interface {
 	List(ctx context.Context) ([]*Subreddit, error)
 	GetByID(ctx context.Context, id string) (*Subreddit, error)
 	AddMember(ctx context.Context, subredditID, userID string) error
+	RemoveMember(ctx context.Context, subredditID, userID string) error
 }
 
 type SubredditUsecase interface {
@@ -43,4 +44,5 @@ type SubredditUsecase interface {
 	List(ctx context.Context) ([]*Subreddit, error)
 	Get(ctx context.Context, id string) (*Subreddit, error)
 	Join(ctx context.Context, subredditID, userID string) error
+	Leave(ctx context.Context, subredditID, userID string) error
 }

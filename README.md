@@ -1,12 +1,18 @@
 # Reddit-like Platform — Go Microservices Monorepo
 
-An educational, production-oriented backend for a Reddit-like platform built as
-**eight independent Go microservices** behind an API gateway. Each service follows
+An educational, production-oriented platform for a Reddit-like community site:
+**eight independent Go microservices** behind an API gateway, plus a small
+**vanilla-JS web frontend** served by Nginx and a **development API LOG** panel
+that shows the real requests flowing through the gateway. Each service follows
 Clean Architecture, owns its own PostgreSQL database (database-per-service), and
 communicates with the others over synchronous HTTP/REST only.
 
-> No frontend. This is a pure JSON REST API. No message brokers — only `net/http`
-> and the lightweight [`chi`](https://github.com/go-chi/chi) router.
+> No message brokers — only `net/http` and the lightweight
+> [`chi`](https://github.com/go-chi/chi) router. The frontend uses plain
+> HTML/CSS/JavaScript with no frameworks, CDNs or external resources, so it runs
+> fully offline.
+
+**Open the app at [http://localhost:3000](http://localhost:3000).**
 
 ---
 
@@ -15,11 +21,14 @@ communicates with the others over synchronous HTTP/REST only.
 1. [Architecture](#architecture)
 2. [Services](#services)
 3. [API Reference](#api-reference)
-4. [Authentication flow](#authentication-flow)
-5. [Getting started (Docker)](#getting-started-docker)
-6. [Running a service locally](#running-a-service-locally)
-7. [Project layout](#project-layout)
-8. [Design decisions](#design-decisions)
+4. [OpenAPI / Swagger (per service)](#openapi--swagger-per-service)
+5. [Authentication flow](#authentication-flow)
+6. [Web frontend](#web-frontend)
+7. [API LOG (development only)](#api-log-development-only)
+8. [Getting started (Docker)](#getting-started-docker)
+9. [Running a service locally](#running-a-service-locally)
+10. [Project layout](#project-layout)
+11. [Design decisions](#design-decisions)
 
 ---
 
@@ -45,10 +54,13 @@ communicates with the others over synchronous HTTP/REST only.
                           └──────────────────┘
 ```
 
-- **api-gateway** is the single external entrypoint. It routes public endpoints
+- **api-gateway** is the single external API entrypoint. It routes public endpoints
   without authentication and, for protected endpoints, verifies the `Authorization:
   Bearer <token>` header, extracts the user id from the JWT claims and forwards the
   request downstream with a trusted `X-User-ID` header.
+- **frontend** (Nginx) is the only port a browser talks to (`:3000`). It serves the
+  static app and reverse-proxies `/api/...` to `api-gateway:8080`, stripping the
+  `/api` prefix. Because the browser only ever sees one origin, **no CORS is needed**.
 - Every downstream service trusts `X-User-ID` and never re-verifies the JWT.
 - `comment-service` synchronously calls `notification-service` via
   `POST /internal/notifications` when a comment is created.
@@ -67,6 +79,7 @@ communicates with the others over synchronous HTTP/REST only.
 | `vote-service` | 8085 | `vote_db` | Up/down votes and score aggregation |
 | `notification-service` | 8086 | `notification_db` | User notifications |
 | `media-service` | 8087 | `media_db` | Image uploads and static serving |
+| `frontend` | 3000 | — | Nginx: serves the web UI, proxies `/api` to the gateway |
 
 Each Go module lives under `services/<name>` with the standard Clean Architecture
 layout:
@@ -134,6 +147,26 @@ Protected routes require `Authorization: Bearer <jwt>` and the gateway injects
 | GET | `/media/{filename}` | public | Serve the stored image |
 
 ---
+
+
+## OpenAPI / Swagger (per service)
+
+Спецификации [OpenAPI 3.0.3](https://spec.openapis.org/oas/v3.0.3) для каждого
+микросервиса находятся в каталоге [`docs/openapi`](./docs/openapi/):
+
+| Файл | Сервис |
+|------|--------|
+| [`api-gateway.yaml`](./docs/openapi/api-gateway.yaml) | Единая внешняя точка входа (прокси, JWT, dev-журнал) |
+| [`auth-service.yaml`](./docs/openapi/auth-service.yaml) | Регистрация, вход, JWT, профиль |
+| [`subreddit-service.yaml`](./docs/openapi/subreddit-service.yaml) | Сообщества и членство |
+| [`post-service.yaml`](./docs/openapi/post-service.yaml) | Посты |
+| [`comment-service.yaml`](./docs/openapi/comment-service.yaml) | Комментарии |
+| [`vote-service.yaml`](./docs/openapi/vote-service.yaml) | Голосование и рейтинг |
+| [`notification-service.yaml`](./docs/openapi/notification-service.yaml) | Уведомления |
+| [`media-service.yaml`](./docs/openapi/media-service.yaml) | Загрузка/раздача файлов |
+
+Как посмотреть спецификацию (Swagger Editor, Redocly, Swagger UI, Postman) —
+см. [`docs/openapi/README.md`](./docs/openapi/README.md).
 
 ## Authentication flow
 

@@ -46,6 +46,7 @@ type CommentRepository interface {
 	Create(ctx context.Context, c *Comment) error
 	ListByPost(ctx context.Context, postID string) ([]*Comment, error)
 	GetByID(ctx context.Context, id string) (*Comment, error)
+	Delete(ctx context.Context, commentID, userID string) error
 }
 
 // PostInfo is the minimal view of a post needed to route notifications.
@@ -67,4 +68,5 @@ type Notifier interface {
 type CommentUsecase interface {
 	Create(ctx context.Context, postID, authorID string, req CreateCommentRequest) (*Comment, error)
 	List(ctx context.Context, postID string) ([]*Comment, error)
+	Delete(ctx context.Context, commentID, userID string) error
 }

@@ -1,0 +1,234 @@
+openapi: 3.0.3
+info:
+  title: Subreddit Service API
+  description: |
+    **subreddit-service** — сообщества (subreddits) и членство в них.
+
+    Публичные чтения доступны без аутентификации. Создание сообщества и
+    подписка/отписка требуют заголовок `X-User-ID`, который проставляет
+    api-gateway после проверки JWT.
+  version: 1.0.0
+servers:
+  - url: http://localhost:8082
+    description: Прямой доступ (в docker-сети — http://subreddit-service:8082)
+tags:
+  - name: Subreddits
+    description: Сообщества и членство
+  - name: Health
+paths:
+  /subreddits:
+    get:
+      tags: [Subreddits]
+      summary: Список сообществ
+      operationId: listSubreddits
+      security: []
+      responses:
+        '200':
+          description: Массив сообществ (может быть пустым)
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Subreddit'
+    post:
+      tags: [Subreddits]
+      summary: Создать сообщество
+      operationId: createSubreddit
+      parameters:
+        - $ref: '#/components/parameters/XUserID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateSubredditRequest'
+            example:
+              name: golang
+              description: All things Go
+      responses:
+        '201':
+          description: Сообщество создано
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Subreddit'
+        '400':
+          description: Некорректные данные
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Не передан X-User-ID
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Имя сообщества уже занято
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: subreddit name already taken
+  /subreddits/{id}:
+    get:
+      tags: [Subreddits]
+      summary: Получить сообщество по id
+      operationId: getSubreddit
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/SubredditID'
+      responses:
+        '200':
+          description: Сообщество
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Subreddit'
+        '404':
+          description: Сообщество не найдено
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: subreddit not found
+  /subreddits/{id}/join:
+    post:
+      tags: [Subreddits]
+      summary: Подписаться на сообщество
+      operationId: joinSubreddit
+      parameters:
+        - $ref: '#/components/parameters/SubredditID'
+        - $ref: '#/components/parameters/XUserID'
+      responses:
+        '200':
+          description: Подписка оформлена (идемпотентно)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Status'
+              example:
+                status: joined
+        '401':
+          description: Не передан X-User-ID
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Сообщество не найдено
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    delete:
+      tags: [Subreddits]
+      summary: Отписаться от сообщества
+      operationId: leaveSubreddit
+      parameters:
+        - $ref: '#/components/parameters/SubredditID'
+        - $ref: '#/components/parameters/XUserID'
+      responses:
+        '200':
+          description: Подписка отменена
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Status'
+              example:
+                status: left
+        '401':
+          description: Не передан X-User-ID
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /health:
+    get:
+      tags: [Health]
+      summary: Проверка живости
+      operationId: health
+      security: []
+      responses:
+        '200':
+          description: Сервис работает
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+components:
+  parameters:
+    XUserID:
+      name: X-User-ID
+      in: header
+      required: true
+      schema:
+        type: string
+        format: uuid
+    SubredditID:
+      name: id
+      in: path
+      required: true
+      description: Идентификатор сообщества (UUID)
+      schema:
+        type: string
+        format: uuid
+  schemas:
+    Subreddit:
+      type: object
+      required: [id, name, creator_id, member_count, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          example: golang
+        description:
+          type: string
+          example: All things Go
+        creator_id:
+          type: string
+          format: uuid
+        member_count:
+          type: integer
+          example: 0
+        created_at:
+          type: string
+          format: date-time
+    CreateSubredditRequest:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 3
+          description: Имя; приводится к нижнему регистру, пробелы заменяются на дефисы.
+          example: golang
+        description:
+          type: string
+          example: All things Go
+    Status:
+      type: object
+      properties:
+        status:
+          type: string
+    Health:
+      type: object
+      properties:
+        status:
+          type: string
+          example: ok
+        service:
+          type: string
+          example: subreddit-service
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string

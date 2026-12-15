@@ -1,0 +1,180 @@
+openapi: 3.0.3
+info:
+  title: Vote Service API
+  description: |
+    **vote-service** — голоса «за/против» и агрегированный рейтинг.
+
+    Голосование требует заголовок `X-User-ID` (проставляет api-gateway).
+    Чтение рейтинга публично. Один пользователь — один голос на цель;
+    повторная отправка обновляет направление, `0` — удаляет голос.
+  version: 1.0.0
+servers:
+  - url: http://localhost:8085
+    description: Прямой доступ (в docker-сети — http://vote-service:8085)
+tags:
+  - name: Votes
+    description: Голоса и рейтинг
+  - name: Health
+paths:
+  /votes:
+    post:
+      tags: [Votes]
+      summary: Проголосовать / изменить / отменить голос
+      description: |
+        `direction`: `1` — за, `-1` — против, `0` — отменить голос.
+        `target_type`: `post` или `comment`.
+      operationId: castVote
+      parameters:
+        - $ref: '#/components/parameters/XUserID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CastVoteRequest'
+            example:
+              target_type: post
+              target_id: 3f1b2c4d-0000-0000-0000-000000000000
+              direction: 1
+      responses:
+        '200':
+          description: Голос учтён
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Vote'
+        '400':
+          description: Некорректный target_type/direction или пустой target_id
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Не передан X-User-ID
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /votes/{target_type}/{target_id}:
+    get:
+      tags: [Votes]
+      summary: Рейтинг цели
+      operationId: getScore
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/TargetType'
+        - $ref: '#/components/parameters/TargetID'
+      responses:
+        '200':
+          description: Агрегированный рейтинг
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Score'
+        '400':
+          description: Некорректный target_type
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /health:
+    get:
+      tags: [Health]
+      summary: Проверка живости
+      operationId: health
+      security: []
+      responses:
+        '200':
+          description: Сервис работает
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+components:
+  parameters:
+    XUserID:
+      name: X-User-ID
+      in: header
+      required: true
+      schema:
+        type: string
+        format: uuid
+    TargetType:
+      name: target_type
+      in: path
+      required: true
+      description: Тип цели
+      schema:
+        type: string
+        enum: [post, comment]
+    TargetID:
+      name: target_id
+      in: path
+      required: true
+      description: Идентификатор цели (UUID)
+      schema:
+        type: string
+        format: uuid
+  schemas:
+    Vote:
+      type: object
+      required: [target_type, target_id, user_id, direction]
+      properties:
+        target_type:
+          type: string
+          enum: [post, comment]
+        target_id:
+          type: string
+          format: uuid
+        user_id:
+          type: string
+          format: uuid
+        direction:
+          type: integer
+          enum: [-1, 0, 1]
+    CastVoteRequest:
+      type: object
+      required: [target_type, target_id, direction]
+      properties:
+        target_type:
+          type: string
+          enum: [post, comment]
+        target_id:
+          type: string
+          format: uuid
+        direction:
+          type: integer
+          enum: [-1, 0, 1]
+          description: 1 — за, -1 — против, 0 — отменить.
+    Score:
+      type: object
+      required: [target_type, target_id, upvotes, downvotes, score]
+      properties:
+        target_type:
+          type: string
+          enum: [post, comment]
+        target_id:
+          type: string
+          format: uuid
+        upvotes:
+          type: integer
+        downvotes:
+          type: integer
+        score:
+          type: integer
+          description: upvotes - downvotes
+    Health:
+      type: object
+      properties:
+        status:
+          type: string
+          example: ok
+        service:
+          type: string
+          example: vote-service
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string

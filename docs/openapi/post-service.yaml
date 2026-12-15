@@ -1,0 +1,189 @@
+openapi: 3.0.3
+info:
+  title: Post Service API
+  description: |
+    **post-service** — текстовые и ссылочные публикации внутри сообществ.
+
+    Создание поста требует заголовок `X-User-ID` (проставляет api-gateway).
+    Чтение публичных данных доступно без аутентификации.
+  version: 1.0.0
+servers:
+  - url: http://localhost:8083
+    description: Прямой доступ (в docker-сети — http://post-service:8083)
+tags:
+  - name: Posts
+    description: Публикации
+  - name: Health
+paths:
+  /posts:
+    post:
+      tags: [Posts]
+      summary: Создать публикацию
+      description: Нужен либо `content`, либо `url`. Заголовок — минимум 3 символа.
+      operationId: createPost
+      parameters:
+        - $ref: '#/components/parameters/XUserID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreatePostRequest'
+            example:
+              subreddit_id: 3f1b2c4d-0000-0000-0000-000000000000
+              title: Hello Go
+              content: My first post
+              url: ''
+      responses:
+        '201':
+          description: Публикация создана
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Post'
+        '400':
+          description: Некорректные данные
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Не передан X-User-ID
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /posts/{id}:
+    get:
+      tags: [Posts]
+      summary: Получить публикацию по id
+      operationId: getPost
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/PostID'
+      responses:
+        '200':
+          description: Публикация
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Post'
+        '404':
+          description: Публикация не найдена
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: post not found
+  /subreddits/{id}/posts:
+    get:
+      tags: [Posts]
+      summary: Публикации сообщества
+      operationId: listPostsBySubreddit
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/SubredditID'
+      responses:
+        '200':
+          description: Массив публикаций (может быть пустым)
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Post'
+  /health:
+    get:
+      tags: [Health]
+      summary: Проверка живости
+      operationId: health
+      security: []
+      responses:
+        '200':
+          description: Сервис работает
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+components:
+  parameters:
+    XUserID:
+      name: X-User-ID
+      in: header
+      required: true
+      schema:
+        type: string
+        format: uuid
+    PostID:
+      name: id
+      in: path
+      required: true
+      description: Идентификатор публикации (UUID)
+      schema:
+        type: string
+        format: uuid
+    SubredditID:
+      name: id
+      in: path
+      required: true
+      description: Идентификатор сообщества (UUID)
+      schema:
+        type: string
+        format: uuid
+  schemas:
+    Post:
+      type: object
+      required: [id, subreddit_id, author_id, title, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        subreddit_id:
+          type: string
+          format: uuid
+        author_id:
+          type: string
+          format: uuid
+        title:
+          type: string
+          example: Hello Go
+        content:
+          type: string
+          example: My first post
+        url:
+          type: string
+          example: ''
+        created_at:
+          type: string
+          format: date-time
+    CreatePostRequest:
+      type: object
+      required: [subreddit_id, title]
+      properties:
+        subreddit_id:
+          type: string
+          format: uuid
+        title:
+          type: string
+          minLength: 3
+        content:
+          type: string
+        url:
+          type: string
+          description: Ссылка. Требуется хотя бы одно из полей content или url.
+    Health:
+      type: object
+      properties:
+        status:
+          type: string
+          example: ok
+        service:
+          type: string
+          example: post-service
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string

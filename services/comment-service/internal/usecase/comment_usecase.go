@@ -86,3 +86,10 @@ func (u *CommentUsecase) notifyPostAuthor(ctx context.Context, postID, actorID, 
 func (u *CommentUsecase) List(ctx context.Context, postID string) ([]*domain.Comment, error) {
 	return u.repo.ListByPost(ctx, postID)
 }
+
+func (u *CommentUsecase) Delete(ctx context.Context, commentID, userID string) error {
+	if strings.TrimSpace(userID) == "" {
+		return &domain.ValidationError{Message: "missing user id"}
+	}
+	return u.repo.Delete(ctx, commentID, userID)
+}

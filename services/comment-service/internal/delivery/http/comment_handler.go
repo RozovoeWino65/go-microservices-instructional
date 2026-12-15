@@ -21,6 +21,7 @@ func NewCommentHandler(usecase domain.CommentUsecase) *CommentHandler {
 func (h *CommentHandler) RegisterRoutes(r chi.Router) {
 	r.Post("/posts/{id}/comments", h.create)
 	r.Get("/posts/{id}/comments", h.list)
+	r.Delete("/comments/{id}", h.delete)
 	r.Get("/health", h.health)
 }
 
@@ -79,6 +80,20 @@ func (h *CommentHandler) list(w http.ResponseWriter, r *http.Request) {
 		comments = []*domain.Comment{}
 	}
 	writeJSON(w, http.StatusOK, comments)
+}
+
+func (h *CommentHandler) delete(w http.ResponseWriter, r *http.Request) {
+	userID := r.Header.Get("X-User-ID")
+	if userID == "" {
+		writeJSON(w, http.StatusUnauthorized, errorBody{Error: "missing X-User-ID header"})
+		return
+	}
+	commentID := chi.URLParam(r, "id")
+	if err := h.usecase.Delete(r.Context(), commentID, userID); err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"status": "deleted"})
 }
 
 func (h *CommentHandler) health(w http.ResponseWriter, r *http.Request) {

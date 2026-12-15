@@ -1,0 +1,678 @@
+openapi: 3.0.3
+info:
+  title: API Gateway
+  description: |
+    **api-gateway** — единая внешняя точка входа для всех микросервисов.
+
+    Маршрутизирует запросы к нужному сервису. Публичные чтения доступны без
+    аутентификации. Защищённые маршруты требуют `Authorization: Bearer <jwt>`:
+    gateway проверяет подпись/срок действия токена, извлекает `sub` и передаёт
+    downstream доверенный заголовок `X-User-ID` (клиентский `X-User-ID`
+    всегда отбрасывается).
+
+    В docker-развёртывании gateway не публикует порт наружу: браузер обращается
+    к Nginx на `:3000`, а тот проксирует `/api/*` сюда, срезая префикс `/api`.
+    Поэтому примеры ниже — это пути «as seen by the gateway».
+  version: 1.0.0
+servers:
+  - url: http://localhost:8080
+    description: Прямой доступ к gateway (в docker — только внутри сети, браузер — через :3000/api)
+tags:
+  - name: Auth
+  - name: Subreddits
+  - name: Posts
+  - name: Comments
+  - name: Votes
+  - name: Notifications
+  - name: Media
+  - name: Dev
+    description: Отладочные эндпоинты (только для разработки)
+  - name: Health
+security:
+  - bearerAuth: []
+paths:
+  # ---------------- Auth ----------------
+  /register:
+    post:
+      tags: [Auth]
+      summary: Регистрация (публично)
+      operationId: register
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+      responses:
+        '201':
+          description: Пользователь создан
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          description: Email/username заняты
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /login:
+    post:
+      tags: [Auth]
+      summary: Вход и выдача JWT (публично)
+      operationId: login
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Успешный вход
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /me:
+    get:
+      tags: [Auth]
+      summary: Профиль текущего пользователя
+      operationId: getMe
+      responses:
+        '200':
+          description: Профиль
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  # ---------------- Subreddits ----------------
+  /subreddits:
+    get:
+      tags: [Subreddits]
+      summary: Список сообществ (публично)
+      operationId: listSubreddits
+      security: []
+      responses:
+        '200':
+          description: Массив сообществ
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Subreddit'
+    post:
+      tags: [Subreddits]
+      summary: Создать сообщество
+      operationId: createSubreddit
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateSubredditRequest'
+      responses:
+        '201':
+          description: Сообщество создано
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Subreddit'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          description: Имя занято
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /subreddits/{id}/join:
+    post:
+      tags: [Subreddits]
+      summary: Подписаться на сообщество
+      operationId: joinSubreddit
+      parameters:
+        - $ref: '#/components/parameters/SubredditID'
+      responses:
+        '200':
+          description: Подписка оформлена
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Status'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags: [Subreddits]
+      summary: Отписаться от сообщества
+      operationId: leaveSubreddit
+      parameters:
+        - $ref: '#/components/parameters/SubredditID'
+      responses:
+        '200':
+          description: Подписка отменена
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Status'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  # ---------------- Posts ----------------
+  /posts:
+    post:
+      tags: [Posts]
+      summary: Создать публикацию
+      operationId: createPost
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreatePostRequest'
+      responses:
+        '201':
+          description: Публикация создана
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Post'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /posts/{id}:
+    get:
+      tags: [Posts]
+      summary: Получить публикацию (публично)
+      operationId: getPost
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/PostID'
+      responses:
+        '200':
+          description: Публикация
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Post'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /subreddits/{id}/posts:
+    get:
+      tags: [Posts]
+      summary: Публикации сообщества (публично)
+      operationId: listPostsBySubreddit
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/SubredditID'
+      responses:
+        '200':
+          description: Массив публикаций
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Post'
+  # ---------------- Comments ----------------
+  /posts/{id}/comments:
+    get:
+      tags: [Comments]
+      summary: Комментарии поста (публично)
+      operationId: listComments
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/PostID'
+      responses:
+        '200':
+          description: Массив комментариев
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Comment'
+    post:
+      tags: [Comments]
+      summary: Создать комментарий
+      operationId: createComment
+      parameters:
+        - $ref: '#/components/parameters/PostID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateCommentRequest'
+      responses:
+        '201':
+          description: Комментарий создан
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Comment'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /comments/{id}:
+    delete:
+      tags: [Comments]
+      summary: Удалить комментарий (автор)
+      operationId: deleteComment
+      parameters:
+        - $ref: '#/components/parameters/CommentID'
+      responses:
+        '200':
+          description: Удалено
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Status'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  # ---------------- Votes ----------------
+  /votes:
+    post:
+      tags: [Votes]
+      summary: Проголосовать / изменить / отменить голос
+      operationId: castVote
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CastVoteRequest'
+      responses:
+        '200':
+          description: Голос учтён
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Vote'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /votes/{target_type}/{target_id}:
+    get:
+      tags: [Votes]
+      summary: Рейтинг цели (публично)
+      operationId: getScore
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/TargetType'
+        - $ref: '#/components/parameters/TargetID'
+      responses:
+        '200':
+          description: Рейтинг
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Score'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+  # ---------------- Notifications ----------------
+  /notifications:
+    get:
+      tags: [Notifications]
+      summary: Уведомления текущего пользователя
+      operationId: listNotifications
+      responses:
+        '200':
+          description: Массив уведомлений
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Notification'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  # ---------------- Media ----------------
+  /media/upload:
+    post:
+      tags: [Media]
+      summary: Загрузить изображение
+      operationId: uploadMedia
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        '201':
+          description: Файл загружен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Media'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '415':
+          description: Неподдерживаемый тип
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /media/{filename}:
+    get:
+      tags: [Media]
+      summary: Получить файл (публично)
+      operationId: getMedia
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/Filename'
+      responses:
+        '200':
+          description: Содержимое файла
+          content:
+            image/*:
+              schema:
+                type: string
+                format: binary
+        '404':
+          $ref: '#/components/responses/NotFound'
+  # ---------------- Dev ----------------
+  /dev/api-logs:
+    get:
+      tags: [Dev]
+      summary: Журнал запросов через gateway (только dev)
+      description: |
+        Метаданные проксированных запросов из кольцевого буфера в памяти
+        (до 250 записей, новейшие первыми). Запросы к `/dev/api-logs` не логируются.
+        Тела запросов/ответов и заголовки не сохраняются.
+      operationId: listAPILogs
+      security: []
+      responses:
+        '200':
+          description: Снимок журнала
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APILogResponse'
+    delete:
+      tags: [Dev]
+      summary: Очистить журнал (только dev)
+      operationId: clearAPILogs
+      security: []
+      responses:
+        '200':
+          description: Журнал очищен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Status'
+              example:
+                status: cleared
+  /health:
+    get:
+      tags: [Health]
+      summary: Проверка живости gateway
+      operationId: health
+      security: []
+      responses:
+        '200':
+          description: Сервис работает
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: 'JWT из POST /login (HS256, claims: sub, username, email, iat, exp).'
+  parameters:
+    SubredditID:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    PostID:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    CommentID:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    TargetType:
+      name: target_type
+      in: path
+      required: true
+      schema:
+        type: string
+        enum: [post, comment]
+    TargetID:
+      name: target_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    Filename:
+      name: filename
+      in: path
+      required: true
+      schema:
+        type: string
+  responses:
+    BadRequest:
+      description: Некорректный запрос
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Unauthorized:
+      description: Требуется аутентификация (нет/невалидный/просроченный JWT)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: invalid or expired token
+    NotFound:
+      description: Ресурс не найден
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+  schemas:
+    User:
+      type: object
+      required: [id, username, email, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        username: { type: string, example: alice }
+        email: { type: string, format: email, example: alice@example.com }
+        created_at: { type: string, format: date-time }
+    RegisterRequest:
+      type: object
+      required: [username, email, password]
+      properties:
+        username: { type: string, minLength: 3, example: alice }
+        email: { type: string, format: email, example: alice@example.com }
+        password: { type: string, format: password, minLength: 6, example: secret123 }
+    LoginRequest:
+      type: object
+      required: [password]
+      properties:
+        username: { type: string, example: alice }
+        email: { type: string, format: email, example: alice@example.com }
+        password: { type: string, format: password, example: secret123 }
+    LoginResponse:
+      type: object
+      required: [token, user]
+      properties:
+        token: { type: string }
+        user:
+          $ref: '#/components/schemas/User'
+    Subreddit:
+      type: object
+      required: [id, name, creator_id, member_count, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string, example: golang }
+        description: { type: string, example: All things Go }
+        creator_id: { type: string, format: uuid }
+        member_count: { type: integer, example: 0 }
+        created_at: { type: string, format: date-time }
+    CreateSubredditRequest:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, minLength: 3, example: golang }
+        description: { type: string, example: All things Go }
+    Post:
+      type: object
+      required: [id, subreddit_id, author_id, title, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        subreddit_id: { type: string, format: uuid }
+        author_id: { type: string, format: uuid }
+        title: { type: string, example: Hello Go }
+        content: { type: string, example: My first post }
+        url: { type: string, example: '' }
+        created_at: { type: string, format: date-time }
+    CreatePostRequest:
+      type: object
+      required: [subreddit_id, title]
+      properties:
+        subreddit_id: { type: string, format: uuid }
+        title: { type: string, minLength: 3 }
+        content: { type: string }
+        url: { type: string, description: 'Нужен хотя бы content или url.' }
+    Comment:
+      type: object
+      required: [id, post_id, author_id, content, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        post_id: { type: string, format: uuid }
+        parent_id: { type: string, format: uuid, description: 'Пусто для верхнего уровня.' }
+        author_id: { type: string, format: uuid }
+        content: { type: string }
+        created_at: { type: string, format: date-time }
+    CreateCommentRequest:
+      type: object
+      required: [content]
+      properties:
+        content: { type: string }
+        parent_id: { type: string, format: uuid }
+    Vote:
+      type: object
+      required: [target_type, target_id, user_id, direction]
+      properties:
+        target_type: { type: string, enum: [post, comment] }
+        target_id: { type: string, format: uuid }
+        user_id: { type: string, format: uuid }
+        direction: { type: integer, enum: [-1, 0, 1] }
+    CastVoteRequest:
+      type: object
+      required: [target_type, target_id, direction]
+      properties:
+        target_type: { type: string, enum: [post, comment] }
+        target_id: { type: string, format: uuid }
+        direction: { type: integer, enum: [-1, 0, 1], description: '1 за, -1 против, 0 отменить.' }
+    Score:
+      type: object
+      required: [target_type, target_id, upvotes, downvotes, score]
+      properties:
+        target_type: { type: string, enum: [post, comment] }
+        target_id: { type: string, format: uuid }
+        upvotes: { type: integer }
+        downvotes: { type: integer }
+        score: { type: integer }
+    Notification:
+      type: object
+      required: [id, user_id, type, message, is_read, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        user_id: { type: string, format: uuid }
+        actor_id: { type: string, format: uuid }
+        type: { type: string, example: comment }
+        message: { type: string, example: Someone replied to your post }
+        target_type: { type: string, example: post }
+        target_id: { type: string, format: uuid }
+        is_read: { type: boolean }
+        created_at: { type: string, format: date-time }
+    Media:
+      type: object
+      required: [id, user_id, filename, filepath, size, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        user_id: { type: string, format: uuid }
+        filename: { type: string, description: 'uuid_оригинал.ext' }
+        filepath: { type: string }
+        mime_type: { type: string, example: image/png }
+        size: { type: integer, format: int64 }
+        created_at: { type: string, format: date-time }
+    APILogResponse:
+      type: object
+      required: [count, records]
+      properties:
+        count: { type: integer }
+        records:
+          type: array
+          items:
+            $ref: '#/components/schemas/APILogRecord'
+    APILogRecord:
+      type: object
+      properties:
+        time: { type: string, format: date-time }
+        method: { type: string, example: GET }
+        path: { type: string, example: /subreddits }
+        status: { type: integer, example: 200 }
+        duration_ms: { type: number, format: double, example: 3.42 }
+        request_id: { type: string }
+    Status:
+      type: object
+      properties:
+        status: { type: string }
+    Health:
+      type: object
+      properties:
+        status: { type: string, example: ok }
+        service: { type: string, example: api-gateway }
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error: { type: string }

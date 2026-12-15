@@ -94,3 +94,9 @@ func (r *PostgresSubredditRepository) AddMember(ctx context.Context, subredditID
 	}
 	return nil
 }
+
+func (r *PostgresSubredditRepository) RemoveMember(ctx context.Context, subredditID, userID string) error {
+	const q = `DELETE FROM memberships WHERE subreddit_id = $1 AND user_id = $2`
+	_, err := r.db.ExecContext(ctx, q, subredditID, userID)
+	return err
+}

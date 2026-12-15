@@ -1,0 +1,158 @@
+openapi: 3.0.3
+info:
+  title: Media Service API
+  description: |
+    **media-service** — загрузка изображений и их раздача.
+
+    Загрузка требует заголовок `X-User-ID` (проставляет api-gateway).
+    Отдача файлов публична. Поддерживаются `.jpg`, `.jpeg`, `.png`, `.gif`, `.webp`.
+  version: 1.0.0
+servers:
+  - url: http://localhost:8087
+    description: Прямой доступ (в docker-сети — http://media-service:8087)
+tags:
+  - name: Media
+    description: Файлы и изображения
+  - name: Health
+paths:
+  /media/upload:
+    post:
+      tags: [Media]
+      summary: Загрузить изображение
+      description: |
+        `multipart/form-data` с полем `file`. Расширение должно быть одним из
+        разрешённых; размер ограничен `MAX_UPLOAD_MB` (по умолчанию 10 МБ).
+        Имя файла санитизируется, к нему добавляется UUID-префикс.
+      operationId: uploadMedia
+      parameters:
+        - $ref: '#/components/parameters/XUserID'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        '201':
+          description: Файл загружен, возвращены метаданные
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Media'
+        '400':
+          description: Некорректный multipart, пустой или слишком большой файл
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Не передан X-User-ID
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '415':
+          description: Неподдерживаемый тип файла
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: unsupported media type
+  /media/{filename}:
+    get:
+      tags: [Media]
+      summary: Получить файл по имени
+      operationId: getMedia
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/Filename'
+      responses:
+        '200':
+          description: Содержимое файла (image/*)
+          content:
+            image/*:
+              schema:
+                type: string
+                format: binary
+        '404':
+          description: Метаданные или файл не найдены
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /health:
+    get:
+      tags: [Health]
+      summary: Проверка живости
+      operationId: health
+      security: []
+      responses:
+        '200':
+          description: Сервис работает
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+components:
+  parameters:
+    XUserID:
+      name: X-User-ID
+      in: header
+      required: true
+      schema:
+        type: string
+        format: uuid
+    Filename:
+      name: filename
+      in: path
+      required: true
+      description: Сохранённое имя файла (с UUID-префиксом), возвращённое при загрузке.
+      schema:
+        type: string
+  schemas:
+    Media:
+      type: object
+      required: [id, user_id, filename, filepath, size, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        user_id:
+          type: string
+          format: uuid
+        filename:
+          type: string
+          description: Сохранённое имя (uuid_оригинал.ext)
+        filepath:
+          type: string
+          description: Путь на диске внутри контейнера.
+        mime_type:
+          type: string
+          example: image/png
+        size:
+          type: integer
+          format: int64
+        created_at:
+          type: string
+          format: date-time
+    Health:
+      type: object
+      properties:
+        status:
+          type: string
+          example: ok
+        service:
+          type: string
+          example: media-service
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string

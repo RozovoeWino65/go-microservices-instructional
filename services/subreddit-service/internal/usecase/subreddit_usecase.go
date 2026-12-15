@@ -50,3 +50,10 @@ func (u *SubredditUsecase) Join(ctx context.Context, subredditID, userID string)
 	}
 	return u.repo.AddMember(ctx, subredditID, userID)
 }
+
+func (u *SubredditUsecase) Leave(ctx context.Context, subredditID, userID string) error {
+	if strings.TrimSpace(userID) == "" {
+		return &domain.ValidationError{Message: "missing user id"}
+	}
+	return u.repo.RemoveMember(ctx, subredditID, userID)
+}

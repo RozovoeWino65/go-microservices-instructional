@@ -173,8 +173,22 @@ services:
         condition: service_started
       media-service:
         condition: service_started
+    # Внутренний сервис: доступен только фронтенду по имени api-gateway:8080.
+    # Порт наружу не публикуется — браузер ходит строго через Nginx на :3000.
+    expose:
+      - "8080"
+    networks:
+      - reddit-net
+
+  frontend:
+    build:
+      context: ./frontend
+    container_name: frontend
+    depends_on:
+      api-gateway:
+        condition: service_started
     ports:
-      - "8080:8080"
+      - "3000:80"
     networks:
       - reddit-net
 

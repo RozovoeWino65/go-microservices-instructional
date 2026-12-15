@@ -1,0 +1,200 @@
+openapi: 3.0.3
+info:
+  title: Comment Service API
+  description: |
+    **comment-service** — вложенные комментарии под публикациями.
+
+    Создание и удаление требуют заголовок `X-User-ID` (проставляет api-gateway).
+    При создании комментария сервис синхронно и best-effort уведомляет автора
+    поста через notification-service (`POST /internal/notifications`).
+  version: 1.0.0
+servers:
+  - url: http://localhost:8084
+    description: Прямой доступ (в docker-сети — http://comment-service:8084)
+tags:
+  - name: Comments
+    description: Комментарии
+  - name: Health
+paths:
+  /posts/{id}/comments:
+    post:
+      tags: [Comments]
+      summary: Создать комментарий
+      description: |
+        Если задан `parent_id`, родительский комментарий должен существовать
+        и относиться к тому же посту.
+      operationId: createComment
+      parameters:
+        - $ref: '#/components/parameters/PostID'
+        - $ref: '#/components/parameters/XUserID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateCommentRequest'
+            example:
+              content: Nice post!
+              parent_id: ''
+      responses:
+        '201':
+          description: Комментарий создан
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Comment'
+        '400':
+          description: Некорректные данные (пустой content, чужой/несуществующий родитель)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Не передан X-User-ID
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Пост/родительский комментарий не найден
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    get:
+      tags: [Comments]
+      summary: Комментарии поста
+      operationId: listComments
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/PostID'
+      responses:
+        '200':
+          description: Массив комментариев (плоский список; вложенность через parent_id)
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Comment'
+  /comments/{id}:
+    delete:
+      tags: [Comments]
+      summary: Удалить комментарий
+      description: Удалить может только автор комментария.
+      operationId: deleteComment
+      parameters:
+        - $ref: '#/components/parameters/CommentID'
+        - $ref: '#/components/parameters/XUserID'
+      responses:
+        '200':
+          description: Комментарий удалён
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Status'
+              example:
+                status: deleted
+        '401':
+          description: Не передан X-User-ID
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Комментарий не найден или не принадлежит пользователю
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /health:
+    get:
+      tags: [Health]
+      summary: Проверка живости
+      operationId: health
+      security: []
+      responses:
+        '200':
+          description: Сервис работает
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+components:
+  parameters:
+    XUserID:
+      name: X-User-ID
+      in: header
+      required: true
+      schema:
+        type: string
+        format: uuid
+    PostID:
+      name: id
+      in: path
+      required: true
+      description: Идентификатор публикации (UUID)
+      schema:
+        type: string
+        format: uuid
+    CommentID:
+      name: id
+      in: path
+      required: true
+      description: Идентификатор комментария (UUID)
+      schema:
+        type: string
+        format: uuid
+  schemas:
+    Comment:
+      type: object
+      required: [id, post_id, author_id, content, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        post_id:
+          type: string
+          format: uuid
+        parent_id:
+          type: string
+          format: uuid
+          description: Пусто для комментариев верхнего уровня.
+        author_id:
+          type: string
+          format: uuid
+        content:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+    CreateCommentRequest:
+      type: object
+      required: [content]
+      properties:
+        content:
+          type: string
+        parent_id:
+          type: string
+          format: uuid
+          description: Необязательный id родительского комментария для ответа.
+    Status:
+      type: object
+      properties:
+        status:
+          type: string
+    Health:
+      type: object
+      properties:
+        status:
+          type: string
+          example: ok
+        service:
+          type: string
+          example: comment-service
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string

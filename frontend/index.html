@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Реддит-платформа</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark">Р</span>
+      <span class="brand-name">Реддит-платформа</span>
+    </div>
+
+    <nav class="tabs" role="tablist" aria-label="Разделы">
+      <button class="tab is-active" id="tab-app" data-tab="app" role="tab" aria-selected="true">Платформа</button>
+      <button class="tab" id="tab-logs" data-tab="logs" role="tab" aria-selected="false">API LOG</button>
+    </nav>
+
+    <div class="auth-zone" id="auth-zone">
+      <!-- Заполняется в app.js -->
+    </div>
+  </header>
+
+  <!-- ===================== ПЛАТФОРМА ===================== -->
+  <main class="layout" id="view-app">
+    <aside class="sidebar">
+      <section class="panel">
+        <div class="panel-head">
+          <h2>Сообщества</h2>
+          <button class="btn btn-ghost btn-sm" id="open-community-form">+ Создать</button>
+        </div>
+
+        <form class="stack hidden" id="community-form">
+          <label class="field">
+            <span>Название</span>
+            <input type="text" id="community-name" placeholder="например, golang" maxlength="50" required />
+          </label>
+          <label class="field">
+            <span>Описание</span>
+            <textarea id="community-desc" rows="2" placeholder="О чём это сообщество?"></textarea>
+          </label>
+          <div class="form-actions">
+            <button type="submit" class="btn btn-primary btn-sm">Создать</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="cancel-community-form">Отмена</button>
+          </div>
+          <p class="form-error hidden" id="community-error"></p>
+        </form>
+
+        <div id="community-list" class="list"></div>
+      </section>
+    </aside>
+
+    <section class="content">
+      <!-- Пустое состояние: сообщество не выбрано -->
+      <div class="empty-state" id="no-community">
+        <div class="empty-icon">◍</div>
+        <h3>Выберите сообщество</h3>
+        <p>Слева выберите сообщество или создайте новое, чтобы увидеть публикации.</p>
+      </div>
+
+      <div id="community-view" class="hidden">
+        <div class="community-banner" id="community-banner"></div>
+
+        <section class="panel composer-panel">
+          <div class="panel-head">
+            <h2>Новая публикация</h2>
+          </div>
+          <form class="stack" id="post-form">
+            <label class="field">
+              <span>Заголовок</span>
+              <input type="text" id="post-title" placeholder="О чём публикация?" maxlength="300" required />
+            </label>
+            <label class="field">
+              <span>Текст</span>
+              <textarea id="post-content" rows="3" placeholder="Текст публикации (необязательно)"></textarea>
+            </label>
+            <label class="field">
+              <span>Ссылка</span>
+              <input type="url" id="post-url" placeholder="https://... (необязательно)" />
+            </label>
+            <div class="form-actions">
+              <button type="submit" class="btn btn-primary">Опубликовать</button>
+            </div>
+            <p class="form-error hidden" id="post-error"></p>
+          </form>
+          <p class="hint" id="post-login-hint" hidden>Войдите, чтобы создавать публикации.</p>
+        </section>
+
+        <div id="post-list" class="list"></div>
+      </div>
+
+      <!-- Детальный просмотр публикации и комментариев -->
+      <div id="post-detail" class="hidden">
+        <button class="btn btn-ghost btn-sm back-btn" id="back-to-community">← Назад к сообществу</button>
+        <div id="post-detail-body"></div>
+        <section class="panel">
+          <div class="panel-head">
+            <h2>Комментарии</h2>
+          </div>
+          <form class="stack" id="comment-form">
+            <div class="reply-target-row hidden" id="reply-target-row">
+              <span id="reply-target" class="hint"></span>
+              <button type="button" class="btn btn-ghost btn-sm" id="cancel-reply">Отменить</button>
+            </div>
+            <label class="field">
+              <span>Ваш комментарий</span>
+              <textarea id="comment-content" rows="2" placeholder="Написать комментарий..." required></textarea>
+            </label>
+            <div class="form-actions">
+              <button type="submit" class="btn btn-primary btn-sm">Отправить</button>
+            </div>
+            <p class="form-error hidden" id="comment-error"></p>
+          </form>
+          <p class="hint" id="comment-login-hint" hidden>Войдите, чтобы комментировать.</p>
+          <div id="comment-list" class="list"></div>
+        </section>
+      </div>
+    </section>
+  </main>
+
+  <!-- ===================== API LOG ===================== -->
+  <main class="log-layout hidden" id="view-logs">
+    <section class="panel log-panel">
+      <div class="panel-head log-head">
+        <div>
+          <h2>API LOG</h2>
+          <p class="hint">
+            Реальные запросы, прошедшие через API Gateway. Панель только для локальной
+            разработки: записи хранятся в памяти и очищаются после перезапуска шлюза.
+          </p>
+        </div>
+        <div class="log-controls">
+          <span class="log-status" id="log-status">обновление…</span>
+          <button class="btn btn-ghost btn-sm" id="log-refresh">Обновить</button>
+          <button class="btn btn-danger btn-sm" id="log-clear">Очистить</button>
+        </div>
+      </div>
+
+      <div class="log-toolbar">
+        <label class="field inline">
+          <span>Фильтр по пути</span>
+          <input type="search" id="log-filter" placeholder="/subreddits, /posts/..." />
+        </label>
+        <label class="toggle">
+          <input type="checkbox" id="log-autorefresh" checked />
+          <span>Автообновление (2–3 с)</span>
+        </label>
+      </div>
+
+      <div class="log-table-wrap">
+        <table class="log-table">
+          <thead>
+            <tr>
+              <th>Время</th>
+              <th>Метод</th>
+              <th>Путь</th>
+              <th>Статус</th>
+              <th>Latency</th>
+              <th>Request ID</th>
+            </tr>
+          </thead>
+          <tbody id="log-tbody"></tbody>
+        </table>
+        <div class="empty-state hidden" id="log-empty">
+          <div class="empty-icon">≋</div>
+          <h3>Запросов пока нет</h3>
+          <p>Выполните действие на платформе — запрос появится здесь через пару секунд.</p>
+        </div>
+        <div class="empty-state hidden" id="log-error-state">
+          <div class="empty-icon">!</div>
+          <h3>Не удалось загрузить журнал</h3>
+          <p id="log-error-text"></p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ===================== Модальное окно входа/регистрации ===================== -->
+  <div class="modal-overlay hidden" id="auth-overlay">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="auth-title">
+      <div class="modal-head">
+        <h2 id="auth-title">Аккаунт</h2>
+        <button class="modal-close" id="auth-close" aria-label="Закрыть">✕</button>
+      </div>
+
+      <form class="stack" id="login-form">
+        <label class="field">
+          <span>Имя пользователя или email</span>
+          <input type="text" id="login-identifier" autocomplete="username" placeholder="alice или alice@example.com" />
+        </label>
+        <label class="field">
+          <span>Пароль</span>
+          <input type="password" id="login-password" autocomplete="current-password" placeholder="••••••" />
+        </label>
+        <p class="form-error hidden" id="login-error"></p>
+        <button type="submit" class="btn btn-primary" id="login-submit">Войти</button>
+        <p class="hint">Нет аккаунта? <a href="#" id="switch-to-register">Зарегистрироваться</a></p>
+      </form>
+
+      <form class="stack hidden" id="register-form">
+        <label class="field">
+          <span>Имя пользователя</span>
+          <input type="text" id="register-username" autocomplete="username" placeholder="не короче 3 символов" />
+        </label>
+        <label class="field">
+          <span>Email</span>
+          <input type="email" id="register-email" autocomplete="email" placeholder="you@example.com" />
+        </label>
+        <label class="field">
+          <span>Пароль</span>
+          <input type="password" id="register-password" autocomplete="new-password" placeholder="не короче 6 символов" />
+        </label>
+        <p class="form-error hidden" id="register-error"></p>
+        <button type="submit" class="btn btn-primary" id="register-submit">Создать аккаунт</button>
+        <p class="hint">Уже есть аккаунт? <a href="#" id="switch-to-login">Войти</a></p>
+      </form>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>

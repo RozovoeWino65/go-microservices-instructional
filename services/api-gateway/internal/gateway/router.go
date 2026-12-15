@@ -41,11 +41,20 @@ func NewRouter(cfg config.Config) (http.Handler, error) {
 		return nil, err
 	}
 
+	apiLogStore := NewAPILogStore()
+
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID)
 	r.Use(middleware.RealIP)
+	r.Use(APILogMiddleware(apiLogStore))
 	r.Use(middleware.Logger)
 	r.Use(middleware.Recoverer)
+
+	// --- Development-only API log (metadata of proxied requests) ---
+	// Local development aid: records live in memory and are wiped on restart.
+	// GET returns the newest 250 entries, DELETE clears the buffer.
+	r.Get("/dev/api-logs", HandleAPILogList(apiLogStore))
+	r.Delete("/dev/api-logs", HandleAPILogClear(apiLogStore))
 
 	// --- Public endpoints (no authentication) ---
 	r.Get("/health", func(w http.ResponseWriter, _ *http.Request) {
@@ -71,9 +80,11 @@ func NewRouter(cfg config.Config) (http.Handler, error) {
 
 		pr.Post("/subreddits", subreddit.Protected())
 		pr.Post("/subreddits/{id}/join", subreddit.Protected())
+		pr.Delete("/subreddits/{id}/join", subreddit.Protected())
 
 		pr.Post("/posts", post.Protected())
 		pr.Post("/posts/{id}/comments", comment.Protected())
+		pr.Delete("/comments/{id}", comment.Protected())
 
 		pr.Post("/votes", vote.Protected())
 		pr.Post("/media/upload", media.Protected())

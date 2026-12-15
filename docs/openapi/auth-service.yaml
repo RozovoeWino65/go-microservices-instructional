@@ -1,0 +1,237 @@
+openapi: 3.0.3
+info:
+  title: Auth Service API
+  description: |
+    **auth-service** — регистрация, вход, выдача JWT и профиль пользователя.
+
+    Сервис отвечает за учётные записи: создаёт пользователя с bcrypt-хешем пароля,
+    проверяет учётные данные и выпускает HS256 JWT (claims: `sub`, `username`,
+    `email`, `iat`, `exp`).
+
+    Эндпоинт `/me` рассчитан на вызов через api-gateway, который проверяет JWT
+    и передаёт доверенный заголовок `X-User-ID`. При прямом обращении к сервису
+    заголовок нужно передать самому.
+  version: 1.0.0
+  contact:
+    name: Reddit-like Platform
+servers:
+  - url: http://localhost:8081
+    description: Прямой доступ к сервису (в docker-сети — http://auth-service:8081)
+tags:
+  - name: Auth
+    description: Учётные записи и аутентификация
+  - name: Health
+    description: Проверка живости
+paths:
+  /register:
+    post:
+      tags: [Auth]
+      summary: Регистрация пользователя
+      description: Создаёт аккаунт. Пароль хешируется bcrypt. Возвращает созданного пользователя без хеша пароля.
+      operationId: register
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+            example:
+              username: alice
+              email: alice@example.com
+              password: secret123
+      responses:
+        '201':
+          description: Пользователь создан
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '400':
+          description: Некорректные данные (валидация)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: password must be at least 6 characters
+        '409':
+          description: Email или username уже заняты
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: email already registered
+  /login:
+    post:
+      tags: [Auth]
+      summary: Вход и выдача JWT
+      description: |
+        Проверяет пароль и возвращает JWT. Идентификатором может быть
+        `username` или `email` — указывайте любое из полей.
+      operationId: login
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+            examples:
+              byUsername:
+                value:
+                  username: alice
+                  password: secret123
+              byEmail:
+                value:
+                  email: alice@example.com
+                  password: secret123
+      responses:
+        '200':
+          description: Успешный вход
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResponse'
+        '400':
+          description: Не переданы обязательные поля
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Неверные учётные данные
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: invalid credentials
+  /me:
+    get:
+      tags: [Auth]
+      summary: Профиль текущего пользователя
+      description: |
+        Возвращает профиль пользователя по заголовку `X-User-ID`.
+        Заголовок проставляет api-gateway после проверки JWT.
+      operationId: getMe
+      parameters:
+        - $ref: '#/components/parameters/XUserID'
+      responses:
+        '200':
+          description: Профиль пользователя
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '401':
+          description: Не передан X-User-ID
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: missing X-User-ID header
+        '404':
+          description: Пользователь не найден
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /health:
+    get:
+      tags: [Health]
+      summary: Проверка живости
+      operationId: health
+      security: []
+      responses:
+        '200':
+          description: Сервис работает
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+components:
+  parameters:
+    XUserID:
+      name: X-User-ID
+      in: header
+      required: true
+      description: Идентификатор пользователя (UUID). Проставляется api-gateway из JWT.
+      schema:
+        type: string
+        format: uuid
+  schemas:
+    User:
+      type: object
+      required: [id, username, email, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        username:
+          type: string
+          example: alice
+        email:
+          type: string
+          format: email
+          example: alice@example.com
+        created_at:
+          type: string
+          format: date-time
+    RegisterRequest:
+      type: object
+      required: [username, email, password]
+      properties:
+        username:
+          type: string
+          minLength: 3
+          example: alice
+        email:
+          type: string
+          format: email
+          example: alice@example.com
+        password:
+          type: string
+          format: password
+          minLength: 6
+          example: secret123
+    LoginRequest:
+      type: object
+      required: [password]
+      description: Укажите username или email как идентификатор.
+      properties:
+        username:
+          type: string
+          example: alice
+        email:
+          type: string
+          format: email
+          example: alice@example.com
+        password:
+          type: string
+          format: password
+          example: secret123
+    LoginResponse:
+      type: object
+      required: [token, user]
+      properties:
+        token:
+          type: string
+          description: Подписанный JWT (HS256). Передавайте как Bearer-токен.
+        user:
+          $ref: '#/components/schemas/User'
+    Health:
+      type: object
+      properties:
+        status:
+          type: string
+          example: ok
+        service:
+          type: string
+          example: auth-service
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string

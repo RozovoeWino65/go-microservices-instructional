@@ -1,0 +1,167 @@
+openapi: 3.0.3
+info:
+  title: Notification Service API
+  description: |
+    **notification-service** — уведомления пользователей.
+
+    `GET /notifications` возвращает уведомления текущего пользователя по
+    заголовку `X-User-ID` (проставляет api-gateway).
+    `POST /internal/notifications` — внутренний эндпоинт: его вызывают другие
+    сервисы (например, comment-service), а не браузер.
+  version: 1.0.0
+servers:
+  - url: http://localhost:8086
+    description: Прямой доступ (в docker-сети — http://notification-service:8086)
+tags:
+  - name: Notifications
+    description: Пользовательские уведомления
+  - name: Internal
+    description: Межсервисные вызовы
+  - name: Health
+paths:
+  /notifications:
+    get:
+      tags: [Notifications]
+      summary: Уведомления текущего пользователя
+      operationId: listNotifications
+      parameters:
+        - $ref: '#/components/parameters/XUserID'
+      responses:
+        '200':
+          description: Массив уведомлений, новые сверху (может быть пустым)
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Notification'
+        '401':
+          description: Не передан X-User-ID
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /internal/notifications:
+    post:
+      tags: [Internal]
+      summary: Зарегистрировать событие (внутренний вызов)
+      description: |
+        Вызывается другими сервисами для доставки уведомления пользователю.
+        Не предназначен для браузера; gateway этот путь не проксирует.
+      operationId: createNotification
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateNotificationRequest'
+            example:
+              user_id: 3f1b2c4d-0000-0000-0000-000000000000
+              actor_id: 9a2b1c3d-0000-0000-0000-000000000000
+              type: comment
+              message: Someone replied to your post
+              target_type: post
+              target_id: 3f1b2c4d-0000-0000-0000-000000000001
+      responses:
+        '201':
+          description: Уведомление создано
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Notification'
+        '400':
+          description: Отсутствуют обязательные поля (user_id, type, message)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /health:
+    get:
+      tags: [Health]
+      summary: Проверка живости
+      operationId: health
+      security: []
+      responses:
+        '200':
+          description: Сервис работает
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+components:
+  parameters:
+    XUserID:
+      name: X-User-ID
+      in: header
+      required: true
+      schema:
+        type: string
+        format: uuid
+  schemas:
+    Notification:
+      type: object
+      required: [id, user_id, type, message, is_read, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        user_id:
+          type: string
+          format: uuid
+        actor_id:
+          type: string
+          format: uuid
+        type:
+          type: string
+          example: comment
+        message:
+          type: string
+          example: Someone replied to your post
+        target_type:
+          type: string
+          example: post
+        target_id:
+          type: string
+          format: uuid
+        is_read:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+    CreateNotificationRequest:
+      type: object
+      required: [user_id, type, message]
+      properties:
+        user_id:
+          type: string
+          format: uuid
+        actor_id:
+          type: string
+          format: uuid
+        type:
+          type: string
+          example: comment
+        message:
+          type: string
+        target_type:
+          type: string
+          example: post
+        target_id:
+          type: string
+          format: uuid
+    Health:
+      type: object
+      properties:
+        status:
+          type: string
+          example: ok
+        service:
+          type: string
+          example: notification-service
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string

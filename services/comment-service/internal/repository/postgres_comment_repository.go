@@ -37,7 +37,9 @@ func (r *PostgresCommentRepository) Create(ctx context.Context, c *domain.Commen
 	return err
 }
 
-const selectComment = `SELECT id, post_id, COALESCE(parent_id, ''), author_id, content, created_at FROM comments`
+// parent_id is a nullable UUID column; cast to text before COALESCE so that the
+// empty-string fallback does not require an impossible ''->uuid cast.
+const selectComment = `SELECT id, post_id, COALESCE(parent_id::text, ''), author_id, content, created_at FROM comments`
 
 func scanComment(scan func(dest ...interface{}) error) (*domain.Comment, error) {
 	var c domain.Comment
@@ -54,6 +56,19 @@ func (r *PostgresCommentRepository) GetByID(ctx context.Context, id string) (*do
 		return nil, domain.ErrCommentNotFound
 	}
 	return c, err
+}
+
+func (r *PostgresCommentRepository) Delete(ctx context.Context, commentID, userID string) error {
+	const q = `DELETE FROM comments WHERE id = $1 AND author_id = $2`
+	res, err := r.db.ExecContext(ctx, q, commentID, userID)
+	if err != nil {
+		return err
+	}
+	n, _ := res.RowsAffected()
+	if n == 0 {
+		return domain.ErrCommentNotFound // Or ErrForbidden
+	}
+	return nil
 }
 
 func (r *PostgresCommentRepository) ListByPost(ctx context.Context, postID string) ([]*domain.Comment, error) {

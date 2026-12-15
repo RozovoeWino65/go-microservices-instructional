@@ -23,6 +23,7 @@ func (h *SubredditHandler) RegisterRoutes(r chi.Router) {
 	r.Get("/subreddits", h.list)
 	r.Get("/subreddits/{id}", h.get)
 	r.Post("/subreddits/{id}/join", h.join)
+	r.Delete("/subreddits/{id}/join", h.leave)
 	r.Get("/health", h.health)
 }
 
@@ -105,6 +106,20 @@ func (h *SubredditHandler) join(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"status": "joined"})
+}
+
+func (h *SubredditHandler) leave(w http.ResponseWriter, r *http.Request) {
+	userID := r.Header.Get("X-User-ID")
+	if userID == "" {
+		writeJSON(w, http.StatusUnauthorized, errorBody{Error: "missing X-User-ID header"})
+		return
+	}
+	id := chi.URLParam(r, "id")
+	if err := h.usecase.Leave(r.Context(), id, userID); err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"status": "left"})
 }
 
 func (h *SubredditHandler) health(w http.ResponseWriter, r *http.Request) {
